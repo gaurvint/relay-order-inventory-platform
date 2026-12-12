@@ -1,0 +1,16 @@
+.venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.env
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.pid
+*.tsbuildinfo

@@ -1,0 +1,73 @@
+name: relay
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://relay:relay-local-only@orders-db:5432/relay_orders
+  BILLING_DATABASE_URL: postgresql+psycopg://relay:relay-local-only@billing-db:5432/relay_billing
+  BILLING_URL: http://billing:8001
+  JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-secret-before-deployment}
+  BILLING_SERVICE_KEY: ${BILLING_SERVICE_KEY:-local-billing-demo-key-change-before-deployment}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  RETRY_BASE_SECONDS: 5
+  MAX_ATTEMPTS: 5
+  LEASE_SECONDS: 30
+services:
+  orders-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay-local-only
+      POSTGRES_DB: relay_orders
+    volumes: [orders-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay_orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  billing-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay-local-only
+      POSTGRES_DB: relay_billing
+    volumes: [billing-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay_billing"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./backend
+    environment: *backend-env
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      orders-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  billing:
+    build: ./backend
+    command: ["uvicorn", "app.billing:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment: *backend-env
+    depends_on:
+      billing-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      api: {condition: service_healthy}
+      billing: {condition: service_healthy}
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  orders-data:
+  billing-data:

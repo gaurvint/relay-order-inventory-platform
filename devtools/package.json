@@ -1,0 +1,11 @@
+{
+  "name": "relay-devtools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postgres": "node postgres.mjs"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19"
+  }
+}
